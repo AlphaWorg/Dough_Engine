@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Master Bread Program Tool (Cloud Sync)</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --bg-color: #F8F9FA;
+            --panel-bg: #FFFFFF;
+            --text-main: #2D2D2D;
+            --text-muted: #757575;
+            --accent-gold: #D4AF37;
+            --accent-green: #2E7D32;
+            --accent-red: #C62828;
+            --border-color: #E0E0E0;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', -apple-system, sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-main); padding: 20px; min-height: 100vh; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        header { margin-bottom: 30px; border-bottom: 2px solid var(--text-main); padding-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end; }
+        header h1 { font-size: 24px; font-weight: 300; letter-spacing: 1px; }
+        header .version { font-size: 12px; color: var(--text-muted); font-style: italic; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px; overflow-x: auto; }
+        .tab-btn { background: none; border: none; padding: 10px 20px; font-size: 15px; cursor: pointer; color: var(--text-muted); border-radius: 4px; transition: all 0.2s; white-space: nowrap; }
+        .tab-btn.active { background-color: var(--text-main); color: #FFF; font-weight: 600; }
+        .view-panel { display: none; }
+        .view-panel.active { display: block; }
+        .calc-grid { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; }
+        @media (max-width: 768px) { .calc-grid { grid-template-columns: 1fr; } }
+        .panel { background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.02); margin-bottom: 20px; }
+        .panel h2 { font-size: 17px; margin-bottom: 15px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; display: flex; justify-content: space-between; align-items: center; }
+        .recipe-list { display: flex; flex-direction: column; gap: 8px; max-height: 400px; overflow-y: auto; }
+        .recipe-btn-container { display: flex; gap: 4px; align-items: center; }
+        .recipe-btn { background: #F1F3F5; border: 1px solid transparent; padding: 12px; text-align: left; border-radius: 4px; cursor: pointer; font-size: 15px; transition: all 0.2s; flex-grow: 1; }
+        .recipe-btn:hover { background: #E9ECEF; }
+        .recipe-btn.active { background: #FFF; border-color: var(--accent-gold); box-shadow: 0 0 0 2px rgba(212,175,55,0.2); font-weight: 600; }
+        .delete-recipe-btn { background: none; border: none; color: var(--accent-red); cursor: pointer; padding: 10px; font-size: 16px; font-weight: bold; }
+        .form-group { margin-bottom: 15px; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; color: var(--text-main); text-transform: uppercase; }
+        .input-hero { width: 100%; padding: 12px; font-size: 18px; font-family: 'Consolas', monospace; border: 1px solid var(--border-color); border-radius: 4px; background-color: #FDFCF0; transition: border 0.2s; }
+        .input-hero:focus { border-color: var(--accent-gold); outline: none; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th { background-color: var(--text-main); color: #FFF; font-size: 13px; font-weight: 500; text-transform: uppercase; padding: 10px; text-align: left; }
+        td { padding: 12px 10px; border-bottom: 1px solid var(--border-color); font-size: 15px; }
+        tr:last-child td { font-weight: bold; background-color: #F8F9FA; border-top: 2px solid var(--text-main); }
+        .num-col { text-align: right; font-family: 'Consolas', monospace; }
+        .notes-area { width: 100%; height: 100px; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; resize: none; margin-top: 15px; font-size: 14px; }
+        .sched-item { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 15px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-color); }
+        .sandbox-row { display: grid; grid-template-columns: 2fr 1fr 1fr 40px; gap: 10px; margin-bottom: 10px; align-items: center; }
+        .sandbox-input { width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 4px; font-size: 14px; }
+        .remove-row-btn { background: none; border: none; color: var(--accent-red); font-weight: bold; cursor: pointer; font-size: 18px; }
+        .action-btn { padding: 12px 20px; font-size: 14px; font-weight: 600; text-transform: uppercase; border: none; border-radius: 4px; cursor: pointer; }
+        .btn-gold { background-color: var(--accent-gold); color: #FFF; }
+        .btn-dark { background-color: var(--text-main); color: #FFF; }
+        .validation-badge { padding: 6px 12px; border-radius: 4px; font-size: 12px; font-weight: bold; text-transform: uppercase; display: inline-block; }
+        .badge-pass { background-color: #E8F5E9; color: var(--accent-green); }
+        .badge-fail { background-color: #FFEBEE; color: var(--accent-red); }
+        .status-sync { font-size: 12px; color: var(--accent-green); font-weight: bold; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>BREAD PROGRAM | MASTER ENGINE</h1>
+        <div class="version">CLOUD LIVE-SYNC v2.1</div>
+    </header>
+
+    <div class="tabs">
+        <button class="tab-btn active" id="tab-calculator" onclick="switchTab('calculator')">Single Recipe Calc</button>
+        <button class="tab-btn" id="tab-scheduler" onclick="switchTab('scheduler')">Production Mix Scheduler</button>
+        <button class="tab-btn" id="tab-wizard" onclick="switchTab('wizard')">Dough Wizard Creator</button>
+    </div>
+
+    <div id="sync-status" class="status-sync">🔄 Connecting to Cloud Database...</div>
+
+    <div id="calculator-view" class="view-panel active">
+        <div class="calc-grid">
+            <div class="panel">
+                <h2>Select Recipe</h2>
+                <div class="recipe-list" id="calc-recipe-selectors"></div>
+            </div>
+            <div class="panel">
+                <h2 id="current-recipe-title">No Recipe Selected</h2>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Weight Per Loaf (g)</label>
+                        <input type="number" id="loaf-weight-input" class="input-hero" value="850" oninput="calculateSingleRecipe()">
+                    </div>
+                    <div class="form-group">
+                        <label>Number of Loaves</label>
+                        <input type="number" id="loaf-count-input" class="input-hero" value="10" oninput="calculateSingleRecipe()">
+                    </div>
+                </div>
+                <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 15px; text-align: right;">
+                    Includes automated 3% bowl loss buffer: <span id="buffered-total-display" style="font-family: monospace; font-weight: bold;">0.000000000</span>g
+                </div>
+                <table>
+                    <thead><tr><th>Ingredient</th><th class="num-col">Baker's %</th><th class="num-col">Required Weight (g)</th></tr></thead>
+                    <tbody id="calculator-output-rows"></tbody>
+                </table>
+                <textarea class="notes-area" id="recipe-notes" placeholder="Batch specific notes..."></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div id="scheduler-view" class="view-panel">
+        <div class="calc-grid">
+            <div class="panel">
+                <h2>Mix Day Checklist</h2>
+                <div id="scheduler-inputs-list"></div>
+            </div>
+            <div class="panel">
+                <h2>Consolidated Master Pull List</h2>
+                <table>
+                    <thead><tr><th>Consolidated Element</th><th class="num-col">Total Combined Weight (g)</th><th class="num-col">In Kilograms (kg)</th></tr></thead>
+                    <tbody id="scheduler-output-rows"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="wizard-view" class="view-panel">
+        <div class="panel">
+            <h2>Create / Edit Recipe Formula <div id="flour-validation-status" class="validation-badge badge-fail">Flour: 0.00%</div></h2>
+            <div class="form-group" style="max-width: 400px; margin-bottom: 25px;">
+                <label>Recipe Name</label>
+                <input type="text" id="wizard-recipe-name" class="sandbox-input" style="font-size:16px;" placeholder="e.g., Country Sourdough">
+            </div>
+            <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 40px; gap: 10px; margin-bottom: 10px; font-weight: bold; font-size: 13px; text-transform: uppercase;">
+                <div>Ingredient Name</div><div>Baker's %</div><div>Classification</div><div></div>
+            </div>
+            <div id="sandbox-rows-container"></div>
+            <div style="margin-top: 20px; display: flex; gap: 10px;">
+                <button class="action-btn btn-dark" onclick="addWizardRow('', 0, 'flour')">+ Add Row</button>
+                <button class="action-btn btn-gold" onclick="saveWizardRecipe()">Save Directly to Cloud Menu</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- DATABASE CONFIGURATION ---
+    const SUPABASE_URL = "https://tzegfjbxdybhtbpdsqhk.supabase.co"; 
+    const SUPABASE_ANON_KEY = "sb_publishable_5sNV8UO_SS1C_mmFD7GIxw_zcZa7uih";
+    
+    // Explicitly target window context library
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let recipeDatabase = {};
+    let activeRecipeKey = "";
+
+    async function init() {
+        try {
+            await fetchCloudDatabase();
+            renderSchedulerList();
+            if (Object.keys(recipeDatabase).length > 0) {
+                activeRecipeKey = Object.keys(recipeDatabase)[0];
+                selectRecipe(activeRecipeKey);
+            } else {
+                document.getElementById('sync-status').innerText = "✅ Cloud Active (Database Empty). Use the Wizard to add a recipe!";
+            }
+            resetWizard();
+        } catch (err) {
+            document.getElementById('sync-status').innerText = "❌ Initialization Error. Check browser console.";
+            console.error("App freeze during init:", err);
+        }
+    }
+
+    async function fetchCloudDatabase() {
+        document.getElementById('sync-status').innerText = "🔄 Pulling fresh data from cloud sync...";
+        let { data, error } = await supabase.from('bakery_recipes').select('*');
+        
+        if (error) {
+            document.getElementById('sync-status').innerText = "❌ Database Connection Error.";
+            console.error(error);
+            return;
+        }
+
+        recipeDatabase = {};
+        data.forEach(row => {
+            recipeDatabase[row.recipe_name] = {
+                defaultLoafWeight: parseFloat(row.default_loaf_weight),
+                ratios: row.ratios,
+                types: row.types
+            };
+        });
+        
+        document.getElementById('sync-status').innerText = "✅ Live Cloud Database Sync Active.";
+        renderSelectors();
+    }
+
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.querySelectorAll('.view-panel').forEach(panel => panel.classList.remove('active'));
+        document.getElementById(`tab-${tabName}`).classList.add('active');
+        document.getElementById(`${tabName}-view`).classList.add('active');
+        if (tabName === 'scheduler') runAggregatedProduction();
+        if (tabName === 'calculator') fetchCloudDatabase();
+    }
+
+    function renderSelectors() {
+        const container = document.getElementById('calc-recipe-selectors');
+        container.innerHTML = '';
+        Object.keys(recipeDatabase).forEach(key => {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'recipe-btn-container';
+            
+            const btn = document.createElement('button');
+            btn.className = `recipe-btn ${key === activeRecipeKey ? 'active' : ''}`;
+            btn.innerText = key;
+            btn.onclick = () => selectRecipe(key);
+            
+            const delBtn = document.createElement('button');
+            delBtn.className = 'delete-recipe-btn';
+            delBtn.innerHTML = '&#x2715;';
+            delBtn.onclick = (e) => { e.stopPropagation(); deleteRecipe(key); };
+
+            wrapper.appendChild(btn);
+            wrapper.appendChild(delBtn);
+            container.appendChild(wrapper);
+        });
+    }
+
+    async function deleteRecipe(key) {
+        if (confirm(`Remove "${key}" permanently from all connected cloud apps?`)) {
+            const { error } = await supabase.from('bakery_recipes').delete().eq('recipe_name', key);
+            if (!error) {
+                await fetchCloudDatabase();
+                activeRecipeKey = Object.keys(recipeDatabase)[0] || "";
+                selectRecipe(activeRecipeKey);
+                renderSchedulerList();
+            }
+        }
+    }
+
+    function renderSchedulerList() {
+        const container = document.getElementById('scheduler-inputs-list');
+        container.innerHTML = '';
+        Object.keys(recipeDatabase).forEach(key => {
+            const div = document.createElement('div');
+            div.className = 'sched-item';
+            div.innerHTML = `
+                <label><strong>${key}</strong> (${recipeDatabase[key].defaultLoafWeight}g)</label>
+                <input type="number" id="sched-count-${key}" class="input-hero" style="font-size:14px; padding:6px;" placeholder="Loaves" min="0" oninput="runAggregatedProduction()">
+                <div style="font-size:12px; color:var(--text-muted); text-align:right;">loaves</div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function selectRecipe(key) {
+        if (!key) return;
+        activeRecipeKey = key;
+        renderSelectors();
+        document.getElementById('current-recipe-title').innerText = `${key} Formula`;
+        document.getElementById('loaf-weight-input').value = recipeDatabase[key].defaultLoafWeight;
+        calculateSingleRecipe();
+    }
+
+    function calculateSingleRecipe() {
+        if (!activeRecipeKey || !recipeDatabase[activeRecipeKey]) return;
+        const recipe = recipeDatabase[activeRecipeKey];
+        const weight = parseFloat(document.getElementById('loaf-weight-input').value) || 0;
+        const count = parseFloat(document.getElementById('loaf-count-input').value) || 0;
+        
+        const totalTargetWeight = (weight * count) * 1.03;
+        document.getElementById('buffered-total-display').innerText = totalTargetWeight.toFixed(9);
+
+        let totalRatioSum = 0;
+        Object.keys(recipe.ratios).forEach(ing => totalRatioSum += recipe.ratios[ing]);
+
+        const tbody = document.getElementById('calculator-output-rows');
+        tbody.innerHTML = '';
+
+        Object.keys(recipe.ratios).forEach(ing => {
+            const ratio = recipe.ratios[ing];
+            const calculatedWeight = (totalTargetWeight / totalRatioSum) * ratio;
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td>${ing} ${recipe.types[ing] === 'flour' ? '<span style="font-size:11px; color:var(--accent-gold); font-weight:bold;">[FLOUR]</span>' : ''}</td>
+                <td class="num-col">${(ratio * 100).toFixed(9)}%</td>
+                <td class="num-col"><strong>${calculatedWeight.toFixed(9)}</strong></td>
+            `;
+            tbody.appendChild(row);
+        });
+    }
+
+    function runAggregatedProduction() {
+        const globalIngredientsTally = {};
+        Object.keys(recipeDatabase).forEach(key => {
+            const countInput = document.getElementById(`sched-count-${key}`);
+            const batchCount = parseFloat(countInput.value) || 0;
+            if (batchCount > 0) {
+                const recipe = recipeDatabase[key];
+                const totalBatchWeight = (recipe.defaultLoafWeight * batchCount) * 1.03;
+                let totalRatioSum = 0;
+                Object.keys(recipe.ratios).forEach(ing => totalRatioSum += recipe.ratios[ing]);
+                Object.keys(recipe.ratios).forEach(ing => {
+                    const ratio = recipe.ratios[ing];
+                    const ingWeight = (totalBatchWeight / totalRatioSum) * ratio;
+                    globalIngredientsTally[ing] = (globalIngredientsTally[ing] || 0) + ingWeight;
+                });
+            }
+        });
+        const tbody = document.getElementById('scheduler-output-rows');
+        tbody.innerHTML = '';
+        Object.keys(globalIngredientsTally).forEach(ing => {
+            const weightGrams = globalIngredientsTally[ing];
+            const row = document.createElement('tr');
+            row.innerHTML = `<td><strong>${ing}</strong></td><td class="num-col">${weightGrams.toFixed(9)} g</td><td class="num-col">${(weightGrams / 1000).toFixed(4)} kg</td>`;
+            tbody.appendChild(row);
+        });
+    }
+
+    function resetWizard() {
+        document.getElementById('wizard-recipe-name').value = '';
+        const container = document.getElementById('sandbox-rows-container');
+        container.innerHTML = '';
+        addWizardRow('Hard White Bread Flour', 100, 'flour');
+        addWizardRow('Water', 72, 'other');
+        addWizardRow('Levain', 20, 'other');
+        addWizardRow('Fine Sea Salt', 2.1, 'other');
+    }
+
+    function addWizardRow(name = '', pct = 0, type = 'other') {
+        const container = document.getElementById('sandbox-rows-container');
+        const row = document.createElement('div');
+        row.className = 'sandbox-row';
+        row.innerHTML = `
+            <input type="text" class="sandbox-input row-name" value="${name}">
+            <input type="number" class="sandbox-input num row-pct" value="${pct}" step="0.000000001" oninput="validateWizardFlourTotal()">
+            <select class="sandbox-input row-type" onchange="validateWizardFlourTotal()">
+                <option value="flour" ${type === 'flour' ? 'selected' : ''}>Flour</option>
+                <option value="other" ${type === 'other' ? 'selected' : ''}>Other</option>
+            </select>
+            <button class="remove-row-btn" onclick="this.parentElement.remove(); validateWizardFlourTotal();">&times;</button>
+        `;
+        container.appendChild(row);
+        validateWizardFlourTotal();
+    }
+
+    function validateWizardFlourTotal() {
+        let totalFlourPct = 0;
+        document.querySelectorAll('.sandbox-row').forEach(row => {
+            const pct = parseFloat(row.querySelector('.row-pct').value) || 0;
+            if (row.querySelector('.row-type').value === 'flour') totalFlourPct += pct;
+        });
+        const badge = document.getElementById('flour-validation-status');
+        badge.innerText = `Flour: ${totalFlourPct.toFixed(4)}%`;
+        if (Math.abs(totalFlourPct - 100) < 0.000000001) { badge.className = "validation-badge badge-pass"; return true; }
+        else { badge.className = "validation-badge badge-fail"; return false; }
+    }
+
+    async function saveWizardRecipe() {
+        const nameInput = document.getElementById('wizard-recipe-name').value.trim();
+        if (!nameInput || !validateWizardFlourTotal()) { alert("Invalid recipe name or flour total does not equal 100%."); return; }
+
+        const newRatios = {}; const newTypes = {};
+        document.querySelectorAll('.sandbox-row').forEach(row => {
+            const ingName = row.querySelector('.row-name').value.trim();
+            const ingPct = parseFloat(row.querySelector('.row-pct').value) || 0;
+            newRatios[ingName] = ingPct / 100;
+            newTypes[ingName] = row.querySelector('.row-type').value;
+        });
+
+        document.getElementById('sync-status').innerText = "📤 Pushing formula adjustments to cloud storage...";
+        
+        const { error } = await supabase.from('bakery_recipes').upsert({
+            recipe_name: nameInput,
+            default_loaf_weight: 850,
+            ratios: newRatios,
+            types: newTypes
+        }, { onConflict: 'recipe_name' });
+
+        if (error) {
+            alert("Sync Failed.");
+            console.error(error);
+        } else {
+            await fetchCloudDatabase();
+            renderSchedulerList();
+            activeRecipeKey = nameInput;
+            selectRecipe(nameInput);
+            resetWizard();
+            switchTab('calculator');
+        }
+    }
+
+    // Fixed execution block waiting safely for document structure
+    window.addEventListener('DOMContentLoaded', () => {
+        init();
+    });
+</script>
+</body>
+</html>
